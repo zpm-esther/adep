@@ -18,4 +18,4 @@
 
 ## 工作区状态
 - 分支与基线提交：main；上一提交 cc304c2（v1.8.0-beta.4），本次提交为 v1.9.0-beta.1 更新
-- 本次改动及用户已有改动摘要：用户提供 v1.9 更新（hooks/adep.py、hooks/adep_delivery.py、install.py、CLAUDE.md、文档与 tests 等）；本次仅执行完整模式全局安装、交接更新与提交推送，未修改用户更新内容。
+- 本次改动及用户已有改动摘要：用户提供 v1.9 更新（hooks/adep.py、hooks/adep_delivery.py、install.py、CLAUDE.md、文档与 tests 等）；后续修复 CI macOS/Windows 上 test_reliability 的检查点路径断言（使用 resolve() 规范化）；未修改其他用户内容。

@@ -6,7 +6,7 @@
 ## 关键决策与约束
 - 按用户要求执行完整模式安装 `python install.py global`：全局 `CLAUDE.md`、`hooks/adep.py`、`hooks/adep_delivery.py`、`install.py` 与仓库 v1.9 一致；54 个 `adep-*` 角色检查通过；`install.py doctor` 检查通过；保留原 9 个 Hook 事件与插件配置。
 - v1.9 安装器按新策略清理旧安装副本（本次 0 份），当前 `~/.claude` 无 `.adep-backup-*` 旧备份。
-- 改动范围：用户提供的 v1.9 更新（结束回复与结项区分、会话模式、state claim/接管、attempt、doctor、旧安装副本清理、`hooks/adep_delivery.py`、回归与可靠性测试、文档等），本次未修改用户代码与文档内容。
+- 改动范围：用户提供的 v1.9 更新（结束回复与结项区分、会话模式、state claim/接管、attempt、doctor、旧安装副本清理、`hooks/adep_delivery.py`、回归与可靠性测试、文档等），以及 CI 修复：`tests/test_reliability.py:57` 将 `adep.read_checkpoint(self.repo)` 改为 `self.repo.resolve()`，解决 Windows 8.3 短路径与 macOS `/var` 符号链接下检查点工作树摘要不匹配；定向复跑 `test_reliability.py` 24 项全部通过。
 
 ## 任务进度
 - [x] 核对 v1.9 工作区变更与新增文件（`hooks/adep_delivery.py`、`tests/test_reliability.py`、`tests/check_upgrade.py`、`docs/history/` 等）。
@@ -38,4 +38,4 @@ python "$HOME/.claude/hooks/adep/install.py" doctor .
 ## 权限与交接边界
 用户已明确授权执行完整模式安装并推送本次更新。本次未执行强制推送、标签、分支删除或镜像推送操作。
 
-代码快照 SHA256: 633ecdebd04c3aab1d91462b3064c68434579429cd5704de45094c0ec786d880
+代码快照 SHA256: fc2c5894f4f2a9e568818b79d8e37c2cc796b88ea112a4036f47b209d1836679

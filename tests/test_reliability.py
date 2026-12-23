@@ -54,7 +54,8 @@ class Reliability(unittest.TestCase):
         self.set_state()
         self.prompt('[ADEP:REPORT] 进度')
         self.event()
-        self.assertEqual(adep.read_checkpoint(self.repo)['event'],'report')
+        # 检查点绑定规范化后的工作树路径，避免 Windows 8.3 短路径或 macOS /var 符号链接不一致。
+        self.assertEqual(adep.read_checkpoint(self.repo.resolve())['event'],'report')
         self.assertEqual(adep.state(self.repo)['status'],'active')
 
     def test_sticky_and_reset(self):

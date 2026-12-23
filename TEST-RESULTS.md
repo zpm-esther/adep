@@ -1,27 +1,28 @@
-# ADEP v1.8.0-beta.4 验证记录
+# ADEP v1.9.0-beta.1 验证记录
 
-本地环境为 Linux x86_64、Python 3.12.16、Git 2.56.1。完整回归 101 项，原有 84 项全部保留，新模式测试 13 项、备份测试 4 项。开启 `core.autocrlf=true` 后完整套件 101 项均通过。
+2026-12-23 在 Linux、Python 3.12.16、Git 2.56.1 上使用独立临时配置、工作树和本地裸远程仓库。没有读写生产项目或用户的 Claude Code 配置。
 
-| 复核内容 | 检查结果 |
+## 可复验结果
+
+| 项目 | 结果 |
 | --- | --- |
-| 原版保留 | beta.3 的 99 个文件路径保留，原 CLAUDE.md 每行按序保留。54 个角色文件逐字节一致，原有 8 个事件配置按 JSON 结构逐项比对相同 |
-| 工作流 | FULL 默认执行，LITE 差异提醒，OFF 本次跳过开发流程。显式续办、普通请求切回、Stop 后释放、压缩、会话重启、跨工作树隔离、异常标记和无会话标识均有回归 |
-| 安全边界 | 临时模式不初始化新项目、不修改旧任务。带未提交交接的推送在三个模式下均被预检和本地裸仓库实际推送测试阻止 |
-| 升级 | 由原 beta.3 安装并构造 L3/S6 工作，升级后核对主状态、项目文件、角色、原生门禁和自定义设置。模拟压缩及恢复，完成验收并实际推送到临时裸仓库，远端对象 ID 与本地 HEAD 一致。完整及短入口可切换 |
-| 备份 | 多轮改动后每个路径保留两份，历史备份按文件名排序。验证预览只读、跳过无关文件和无效日期、隔离配置目录、安装失败不清理 |
-| Windows 专项 | 保留 CRLF、LF、BOM、重复写入和 Git 换行转换测试。将短入口路径预期值改为与安装器一致的 resolve 结果。测试仍校验实际完整路径 |
-| 测试工具 | 原 test_upgrade.py 仅修正上述路径断言并补充说明。compare_release.py 仍接受指定的 beta.1 原始 ZIP，检查原 Hook 内容相同并校验新增事件 |
+| 默认配置 | 125 个独立测试，按用例分为 5 组运行，全部通过 |
+| Git core.autocrlf=true | 124 个回归测试通过，追加文件变目录测试单独通过 |
+| 上版对照 | 源码按原仓库 HANDOFF 中的 Git 树摘要复核。105 个基线路径仍在，54 个角色和 settings.json 内容相同。全局协议原有行中只改版本标题与默认模式说明，增加执行补充 |
+| 测试变更 | 延续 101 项，新增 24 项。更新安装备份预期、已结项快照测试数据与只读咨询的 Stop 预期。保留 Windows resolve 路径断言、换行、BOM、交接冲突及真实本地推送测试 |
+| 在途任务 | 旧版初始化含中文和空格的目录并进入 L1/S6。升级到 Compact 后对比交接、主状态、检查点、原生 Hook 的字节，保留用户模型和权限。新版认领推进到 S7，切回完整模式并执行 doctor |
+| 安装失败 | 预检失败时保留历史备份。注入写入异常后恢复原文件并撤销新增文件。该机制只对可捕获的失败有效 |
 
-## 本地复核
-
-在解压后的 adep 目录运行以下命令。
+## 在解压目录复验
 
 ```bash
 python -m compileall -q install.py hooks tests
 python -m unittest discover -s tests -v
-python -m unittest discover -s tests -p test_modes.py -v
+python tests/check_upgrade.py /path/to/clean-beta4
 ```
 
-Git 测试均使用隔离的临时目录。Claude Code 事件使用模拟载荷和实际脚本验证。没有在用户电脑安装、部署或发布，没有运行真实 Claude Code、Windows 8.3 路径环境、macOS 或本版 GitHub Actions。未证实模型在所有对话中均按规则执行。
+最后一条使用干净的 beta.4 源码目录，比较路径、角色、事件配置、测试方法及协议顺序。tests/compare_release.py 是早期 beta.1 原始 ZIP 的严格比较工具，包含旧测试字节不变等历史假设，本次不以其作为验收标准。
 
-[模式与用法](docs/modes.zh-CN.md) · [beta.3 原报告](docs/test-results-v1.8.0-beta.3.md)
+## 未覆盖的环境
+
+原生 Windows、macOS、真实 Claude Code、插件注入的额外 Hook 以及远程 GitHub Actions 尚未验证。使用客户端时需在 /hooks 核实重复命令来源。识别普通问答采用有限的前缀规则，歧义请求宜明确使用 [ADEP:ASK] 或 [ADEP:REPORT]。验收摘要只核查文件版本，无法证明测试结论真实，Leader 仍须核实证据。

@@ -21,24 +21,67 @@ else:
 CONFIG = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude').expanduser().resolve()
 
 
-BACKUP_LIMIT = 2
+BACKUP_LIMIT = 0
 BACKUP_TIME = '%Y%m%d-%H%M%S-%f'
 
 
-def backup(path: Path) -> Path:
-    """独占创建，避免时间戳碰撞时覆盖既有备份。"""
-    dst = path.with_name(path.name+'.adep-backup-'+datetime.datetime.now().strftime(BACKUP_TIME))
-    with path.open('rb') as source, dst.open('xb') as output:
-        try:
-            shutil.copyfileobj(source,output)
-            output.flush()
-            os.fsync(output.fileno())
-        except OSError:
-            output.close()
-            dst.unlink(missing_ok=True)
-            raise
-    shutil.copystat(path,dst)
-    return dst
+def apply_install(changes):
+    """Keep rollback bytes only until all writes succeed."""
+    undo = []
+    try:
+        for path, data in changes:
+            old = path.read_bytes() if path.exists() else None
+            if old == data:
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            undo.append((path, old))
+            atomic_write(path, data)
+            if path.read_bytes() != data:
+                raise GateError(f'写入校验失败：{path}')
+    except BaseException as error:
+        failed = []
+        for path, old in reversed(undo):
+            try:
+                if old is None:
+                    path.unlink(missing_ok=True)
+                elif not path.exists() or path.read_bytes() != old:
+                    atomic_write(path,old)
+            except Exception:
+                failed.append(str(path))
+        if failed:
+            raise GateError('回滚未完成，请核实：'+', '.join(failed)) from error
+        raise
+
+
+def doctor(directory):
+    """Inspect configuration only. Never run configured commands."""
+    errors=[]
+    for path in dict.fromkeys([CONFIG/'settings.json',directory/'.claude/settings.json',
+                               directory/'.claude/settings.local.json']):
+        if not path.exists():
+            continue
+        groups=json.loads(path.read_text(encoding='utf-8-sig')).get('hooks',{})
+        for event, rules in groups.items():
+            for rule in rules:
+                for hook in rule['hooks']:
+                    if 'adep.py' in hook.get('command','') and event in hook['command']:
+                        errors.append((event,str(path)))
+    bad=[]
+    expected=json.loads((BASE/'settings.json').read_text(encoding='utf-8'))['hooks']
+    for event in expected:
+        matches=[p for e,p in errors if e==event]
+        print(event,len(matches),*matches)
+        if len(matches)!=1:
+            bad.append(event)
+    if bad:
+        raise GateError('缺少或重复 ADEP Hook：'+', '.join(bad))
+    check_roles()
+    repo_check(directory)
+    root=root_at(directory)
+    record=read_checkpoint(root)
+    if record and record['state']!=state(root):
+        raise GateError('检查点落后或不一致，请核对 state brief。')
+    print('ADEP doctor OK')
 
 
 def backup_candidates(keep_claude: bool = False) -> list[Path]:
@@ -203,18 +246,6 @@ def role_destinations(bundle: dict[str, bytes]) -> list[tuple[Path, bytes]]:
     return destinations
 
 
-def deploy_roles(destinations: list[tuple[Path, bytes]]) -> None:
-    """仅写入缺失或变更的 ADEP 角色；已有定义先备份，单文件原子替换。"""
-    for path, data in destinations:
-        if path.is_file() and path.read_bytes() == data:
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if path.is_file():
-            print('旧角色备份：', backup(path))
-        atomic_write(path, data)
-    print(f'已部署 {len(ROLE_NAMES)} 个全局专业角色；请重启后使用 /agents 核对。')
-
-
 def check_roles() -> None:
     """检查部署文件与发布副本是否一致；不启动 Claude Code 或修改配置。"""
     destinations = role_destinations(role_bundle())
@@ -293,7 +324,8 @@ def global_install(keep_claude: bool = False, compact: bool = False) -> None:
     destinations = role_destinations(role_bundle())
     # 部署完整工具，解压目录删除后仍可初始化新项目。
     source_script = BASE / 'hooks' / 'adep.py' if (BASE / 'hooks' / 'adep.py').is_file() else BASE / 'adep.py'
-    assets = [(source_script, target / 'adep.py'),
+    assets = [(source_script.with_name('adep_delivery.py'), target / 'adep_delivery.py'),
+              (source_script, target / 'adep.py'),
               (BASE / 'install.py', target / 'install.py'),
               (BASE / 'settings.json', target / 'settings.json'),
               (BASE / 'CLAUDE.md', target / 'CLAUDE.md')]
@@ -312,29 +344,14 @@ def global_install(keep_claude: bool = False, compact: bool = False) -> None:
         entry = compact_entry(bundle[target / 'templates/compact.md'].decode('utf-8'),
                               entry.decode('utf-8'), target / 'CLAUDE.md')
     data = (json.dumps(current, ensure_ascii=False, indent=2, allow_nan=False)+'\n').encode('utf-8')
-    target.mkdir(parents=True, exist_ok=True)
-    for source, destination in assets:
-        if source.resolve() == destination.resolve():
-            continue
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.is_file():
-            if destination.read_bytes() == bundle[destination]:
-                continue
-            print('旧文件备份：', backup(destination))
-        atomic_write(destination, bundle[destination])
-    deploy_roles(destinations)
+    changes=list(bundle.items())+destinations
     if not keep_claude:
-        if not rules.exists() or rules.read_bytes() != entry:
-            if rules.exists():
-                print('原全局规则备份（请合并仍需保留的自定义规则）：', backup(rules))
-            atomic_write(rules, entry)
-        print('已安装全局研发协议：', rules)
-    else:
+        changes.append((rules,entry))
+    changes.append((settings,data))
+    apply_install(changes)
+    print(f'已部署 {len(ROLE_NAMES)} 个全局专业角色。')
+    if keep_claude:
         print('已保留现有全局规则，请手动合并 ADEP CLAUDE.md。')
-    if not settings.exists() or settings.read_bytes() != data:
-        if settings.exists():
-            print('配置备份：', backup(settings))
-        atomic_write(settings, data)
     rotate_backups(preview=False,keep_claude=keep_claude)
     print('已合并 Claude Code 配置：', settings)
     print('请重启 Claude Code，使用 /hooks 和 /agents 检查事件与角色是否加载。')
@@ -544,10 +561,13 @@ def main() -> int:
     options = repo.add_mutually_exclusive_group()
     options.add_argument('--init',action='store_true',help='生成缺失交接模板和本地状态')
     options.add_argument('--check',action='store_true',help='只读检查项目初始化结构')
+    sub.add_parser('doctor').add_argument('directory',nargs='?',default='.')
     args = parser.parse_args()
     try:
         if args.mode == 'global':
             global_install(args.keep_claude, args.compact)
+        elif args.mode=='doctor':
+            doctor(Path(args.directory).resolve())
         elif args.mode == 'backups':
             rotate_backups(preview=True,keep_claude=args.keep_claude)
         elif args.mode == 'agents':

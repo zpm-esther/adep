@@ -1,4 +1,4 @@
-# ADEP v1.8.0-beta.4 — 安装与使用
+# ADEP v1.9.0-beta.1 — 安装与使用
 
 本包面向 Claude Code + Git。保留上一版 Leader 强制委派与 S0–S9 工作流，并修正所有 Push 前无例外交接的要求。使用 Python 3.10+ 标准库与 Git，无 pip 依赖。Windows 需要 Git for Windows / Git Bash；Linux、macOS 使用 shell。推荐 Claude Code ≥ 2.1.295（`onFailure: block` 支持版本）。实际安装前执行 `claude --version`、`git --version`、`python --version`。本包没有在真实 Claude Code 或 Windows 客户端运行，测试仅覆盖 Python/Git 及模拟事件。
 
@@ -6,19 +6,14 @@
 
 使用新版目录的安装器升级。默认安装完整规则，使用短入口时继续加 `--compact`。使用 `--keep-claude` 时还需合并新版开头的模式规则和 §5.1。重启，确认 `/hooks` 中出现 UserPromptSubmit，另有原有八类事件。按[开发模式说明](modes.zh-CN.md)做一次隔离测试。下文的常规初始化、阶段和状态登记针对 FULL。推送交接门禁适用所有模式。
 
-### 安装备份默认保留两份
+## v1.9.0-beta.1 升级
 
-成功执行 `global` 或 `global --compact` 后，按**所在目录和原文件名**分别保留最近两份 ADEP 安装备份。当前文件不计入。每个实际变更的文件仍先备份再替换。升级也会整理此前积累的旧备份，即使本次该文件未变化。未变化的文件不重复备份。全局安装未完成时不执行轮换。
+本版支持会话级模式、只读问答、进度检查点、会话认领、过期回报拦截和验收快照。详见[会话与验收](modes.zh-CN.md)。
 
-在新版解压目录预览当前已有的超额备份，命令只读。
+**全局安装直接覆盖受管文件，成功后清理可识别的旧安装备份。** 先用 `python install.py backups --preview` 查看清单。自定义全局规则请用 `--keep-claude` 并手动合并。项目状态和恢复副本保留。在已初始化的项目运行 `python install.py doctor 项目路径` 排查重复入口。
 
-```bash
-python install.py backups --preview
-```
+安装器仅在写入期间保留旧内容的内存副本。普通写入失败时尝试逐项回滚，断电或强制终止没有整批恢复保证。`--keep-claude` 会跳过全局 CLAUDE.md 及其历史副本。清理只匹配受管路径下有效的 `原文件名.adep-backup-YYYYMMDD-HHMMSS-ffffff`。
 
-若使用 `global --keep-claude`，预览也可加 `--keep-claude`。此模式跳过用户全局 CLAUDE.md 及其备份，安装分发副本和其他文件仍轮换。预览仅列出当前已有的超额文件；实际升级如为某文件新增一份备份，原第二新的备份也可能被淘汰。
-
-- 按文件名中的日期时间排序，格式为 `原文件名.adep-backup-YYYYMMDD-HHMMSS-ffffff`。例如某文件有 5 份旧备份且本次又修改了它，成功升级后只留下最新的两份，另 4 份删除。按文件保留，不保证同一批次的完整环境回滚。
 - 仅检查用户配置根目录、hooks/adep、其 templates 与 agents、用户级 agents 中对应的受管文件。不同位置的同名文件分开计数。跳过非标准命名、无效日期、符号链接及缺失原文件的组。项目交接、检查点、Git 内的状态恢复备份与损坏原件不在清理范围内。
 - 如需永久保留某份历史自定义配置，请在升级前移出这些目录，或改为其他命名。与安装器格式完全相同的手工副本无法区分。不要并发运行多个安装器。文件被占用或权限不足时保留文件并提示，解除问题后再执行升级即可重试。
 
@@ -34,7 +29,7 @@ python install.py backups --preview
 python install.py global
 ```
 
-该命令安装全局 CLAUDE.md、合并九类 Hook 配置，并将校验脚本、项目初始化工具和模板一并部署到 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/adep/`。备份已有 settings.json 和有差异的 CLAUDE.md；默认以本包协议替换全局 CLAUDE.md，请将原规则中仍需保留的自定义内容合并回来。如需保留原规则自行合并，运行 `python install.py global --keep-claude`。其他 Hook、模型及权限配置保留。不执行 commit 或 push。
+该命令安装全局 CLAUDE.md、合并九类 Hook 配置，并将校验脚本、项目初始化工具和模板一并部署到 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/adep/`。默认以本包协议替换全局 CLAUDE.md，请将原规则中仍需保留的自定义内容合并回来。如需保留原规则自行合并，运行 `python install.py global --keep-claude`。其他 Hook、模型及权限配置保留。不执行 commit 或 push。
 
 ### 从 beta.1 升级或切换入口
 
@@ -48,7 +43,7 @@ python install.py global
 
 三者都部署完整 `hooks/adep/CLAUDE.md`、校验器、模板与 54 个角色。短入口和保留入口互斥。短入口只减少入口文本，不保证模型实际按需读取，也不能保证总用量降低。索引对应安装时的完整协议，升级短入口请继续显式带 `--compact`。手工改过该副本或移动了配置目录时，先核对路径与行号。`--keep-claude` 只保留全局入口，不会自动合并用户改写的受管角色。
 
-安装器检查关键源文件、角色冲突及目标路径，变更前备份原受管文件。相同配置不重复写入。单文件用原子替换，多文件安装中途发生磁盘或权限错误时仍需核对各备份。升级保留已有项目状态，不导入别的 worktree 的任务。若曾手工包装旧 ADEP 脚本，安装器会保留无法明确识别的自定义命令，升级后请在 `/hooks` 核对有无重复执行。
+安装器检查关键源文件、角色冲突及目标路径，在内存中记录被修改的受管文件原文。相同配置不重复写入。单文件用原子替换，多文件安装中途发生磁盘或权限错误时请核对回滚结果。升级保留已有项目状态，不导入别的 worktree 的任务。若曾手工包装旧 ADEP 脚本，安装器会保留无法明确识别的自定义命令，升级后请在 `/hooks` 核对有无重复执行。
 
 `python install.py agents --check` 核对分发和用户级角色文件。`/agents` 与 `/hooks` 用于核对实际客户端。完整工程情景见[手工验收示例](scenarios.zh-CN.md)。
 
@@ -207,7 +202,7 @@ L2 默认使用独立 Worktree，L3 在环境及权限允许时必须使用；�
 
 ## 6. 卸载或回滚
 
-先保留当前配置备份，再按需恢复 `CLAUDE.md.adep-backup-*` 和 `settings.json.adep-backup-*`，或只移除 ADEP 的各事件入口；避免覆盖后来新增的配置。重启 Claude Code。单仓库 Git 原生 Hook 只有确认文件为 ADEP 安装且无其他用户修改时，才可由仓库管理员移除；保留 TODO/HANDOFF 和项目历史。卸载是用户管理操作，不是允许开发 Agent 为通过门禁而执行的步骤。
+按需恢复自行保存的旧配置，或只移除 ADEP 的各事件入口；避免覆盖后来新增的配置。重启 Claude Code。单仓库 Git 原生 Hook 只有确认文件为 ADEP 安装且无其他用户修改时，才可由仓库管理员移除；保留 TODO/HANDOFF 和项目历史。卸载是用户管理操作，不是允许开发 Agent 为通过门禁而执行的步骤。
 
 ## 7. 官方接口参考
 
@@ -222,11 +217,11 @@ L2 默认使用独立 Worktree，L3 在环境及权限允许时必须使用；�
 
 ## v1.6 完整团队升级
 
-执行 `python install.py global` 并重启 Claude Code。安装器自动部署完整 54 角色；原有角色保留名称，升级后会备份旧定义。`python install.py agents --check` 校验文件完整性，`/agents` 核对真实客户端加载。无需逐个项目安装。完整职责、UI/UX 工作流与场景组合见[团队手册](team.zh-CN.md)。无浏览器、设备或设计工具时须明确未验证，不得将缺失能力当作已验收。
+执行 `python install.py global` 并重启 Claude Code。安装器自动部署完整 54 角色；原有角色保留名称，升级直接替换受管定义。`python install.py agents --check` 校验文件完整性，`/agents` 核对真实客户端加载。无需逐个项目安装。完整职责、UI/UX 工作流与场景组合见[团队手册](team.zh-CN.md)。无浏览器、设备或设计工具时须明确未验证，不得将缺失能力当作已验收。
 
 ## 历史 v1.5 角色治理升级
 
-全局命令不变：`python install.py global`。新增原生角色安装到配置目录 `agents/`，同时在 `hooks/adep/agents/` 保留分发副本以便自检/再次安装；不修改项目文件、不启用实验性 Agent Teams、不修改模型或权限设置。角色冲突（非 ADEP 管理的同名文件）在安装前拒绝；请先人工确认并改名或备份冲突定义后重试，不自动覆盖。已管理角色有变化则备份后原子替换，重复安装不重复写入，不删除未知角色。
+全局命令不变：`python install.py global`。新增原生角色安装到配置目录 `agents/`，同时在 `hooks/adep/agents/` 保留分发副本以便自检/再次安装；不修改项目文件、不启用实验性 Agent Teams、不修改模型或权限设置。角色冲突（非 ADEP 管理的同名文件）在安装前拒绝；请先人工确认并改名或备份冲突定义后重试，不自动覆盖。已管理角色有变化则原子替换，重复安装不重复写入，不删除未知角色。
 
 重启后 `/agents`、`/hooks` 检查实际加载；可用 `python install.py agents --check` 检查安装文件完整性（不是客户端加载证明）。使用 `--keep-claude` 时需要自行合并新版作用域和路由规则。回滚时退出客户端，恢复安装前的 CLAUDE.md/settings.json/脚本备份；只删除本版本新增且确认未改动的 ADEP 角色，不删除其他定义。详情见[角色指南](agents.zh-CN.md)。真实客户端及跨平台兼容性以实际测试为准。
 

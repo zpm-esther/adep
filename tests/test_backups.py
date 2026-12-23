@@ -20,7 +20,7 @@ class BackupTests(unittest.TestCase):
             result.append(item)
         return result
 
-    def test_two_each_after_three_changes(self):
+    def test_zero_each_after_three_changes(self):
         self.install_ok('global')
         paths=[self.config/p for p in ('CLAUDE.md','hooks/adep/CLAUDE.md','agents/adep-backend.md',
                  'hooks/adep/agents/adep-backend.md','hooks/adep/templates/TODO.md','hooks/adep/adep.py')]
@@ -31,12 +31,10 @@ class BackupTests(unittest.TestCase):
             self.install_ok('global')
         for p in paths:
             files=self.history(p)
-            self.assertEqual(len(files),2)
-            self.assertTrue(files[0].read_bytes().endswith(b'edit 1'))
-            self.assertTrue(files[1].read_bytes().endswith(b'edit 2'))
+            self.assertEqual(files,[])
         settings=self.history(self.config/'settings.json')
-        self.assertEqual(len(settings),2)
-        self.assertIn(b'version-2',settings[-1].read_bytes())
+        self.assertEqual(settings,[])
+        self.assertIn(b'version-2',(self.config/'settings.json').read_bytes())
         self.install_ok('global')
         self.assertEqual(settings,self.history(self.config/'settings.json'))
 
@@ -54,10 +52,10 @@ class BackupTests(unittest.TestCase):
             os.utime(f,(1700000000-i,1700000000-i))
         output=self.install_ok('backups','--preview').stdout
         self.assertIn(old[0].name,output)
-        self.assertNotIn(old[-1].name,output)
+        self.assertIn(old[-1].name,output)
         self.assertTrue(all(f.exists() for f in old))
         self.install_ok('global')
-        self.assertEqual([f for f in old if f.exists()],old[-2:])
+        self.assertEqual([f for f in old if f.exists()],[])
         self.assertTrue(all(f.exists() for f in foreign+[manual,invalid]))
 
     def test_failed_preflight_does_not_prune(self):
@@ -73,6 +71,6 @@ class BackupTests(unittest.TestCase):
         outside=self.seed(self.root/'settings.json')
         installed=self.config/'hooks/adep/install.py'
         self.install_ok('global','--keep-claude',script=installed)
-        self.assertEqual([f for f in old if f.exists()],old[-2:])
+        self.assertEqual([f for f in old if f.exists()],[])
         self.assertTrue(all(f.exists() for f in outside))
 

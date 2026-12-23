@@ -106,7 +106,7 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(len(result['hooks']['SessionStart']), 2)
 
     def test_managed_upgrade_backup_and_check(self):
-        """修改已管理角色后自检失败，升级备份并恢复分发版本。"""
+        """修改已管理角色后自检失败，升级覆盖并恢复分发版本。"""
         self.install_ok('global')
         role = self.config / 'agents/adep-backend.md'
         old = role.read_bytes() + '\n自定义旧版内容\n'.encode()
@@ -114,7 +114,7 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(self.run_install('agents','--check').returncode, 2)
         self.install_ok('global')
         self.assertEqual(role.read_bytes(), (ROLES / role.name).read_bytes())
-        self.assertTrue(any(p.read_bytes() == old for p in role.parent.glob(role.name + '.adep-backup-*')))
+        self.assertFalse(list(role.parent.glob(role.name + '.adep-backup-*')))
         self.install_ok('agents', '--check')
 
     def test_unmanaged_collision_rejected_before_global_changes(self):

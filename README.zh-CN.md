@@ -4,17 +4,22 @@
 
 [English](README.md) · [详细安装与使用](docs/installation.zh-CN.md) · [开发流程](docs/workflow.md) · [架构说明](docs/architecture.md)
 
-![版本](https://img.shields.io/badge/release-v1.8.0--beta.4-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![许可证](https://img.shields.io/badge/license-MIT-green)
+![版本](https://img.shields.io/badge/release-v1.9.0--beta.1-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![许可证](https://img.shields.io/badge/license-MIT-green)
 
 ADEP（Agentic Development Execution Protocol）是一套面向 AI 编程智能体的研发执行协议。当前落地平台为 Claude Code + Git，通过全局提示词、生命周期 Hooks、项目状态与 Git 原生门禁，将需求、设计、实现、验证、审查和交接连接起来。
 
-## v1.8.0-beta.4 单次开发模式
+## v1.9.0-beta.1 升级
+
+本版支持会话级模式、只读问答、进度检查点、会话认领、过期回报拦截和验收快照。详见[会话与验收](docs/modes.zh-CN.md)。
+
+**全局安装直接覆盖受管文件，成功后清理可识别的旧安装备份。** 先用 `python install.py backups --preview` 查看清单。自定义全局规则请用 `--keep-claude` 并手动合并。项目状态和恢复副本保留。在已初始化的项目运行 `python install.py doctor 项目路径` 排查重复入口。
+
+## 历史 v1.8.0-beta.4 单次开发模式
 
 默认 FULL，原有约定全部适用。把 `[ADEP:LITE]` 或 `[ADEP:OFF]` 放在任务开头即可简化或停用本次开发流程。也支持“本次开发不使用 ADEP 规范。”。下一条普通消息恢复 FULL，跨轮继续用 `[ADEP:CONTINUE]`。保留项目约束和 Git 推送门禁。详见[模式与实例](docs/modes.zh-CN.md)。
 
 本版同时将 Windows 短路径、换行、编码、文件锁与 Shell 差异纳入 §5.1。以下开发流程和初始化说明默认针对 FULL。
 
-**升级注意**　成功安装后会清理历史超额备份。同一目录的每个受管文件分别保留最近两份，当前文件另计。先用 `python install.py backups --preview` 查看目前超额的旧备份。需要长期保留的版本请移出备份命名范围。见[升级与备份](docs/installation.zh-CN.md)。
 
 ## v1.8.0-beta.3 跨会话续接
 
@@ -51,7 +56,7 @@ ADEP（Agentic Development Execution Protocol）是一套面向 AI 编程智能�
 python install.py global
 ```
 
-**只需全局安装一次。** 安装器会备份原配置、安装全局 CLAUDE.md、合并 settings.json，并部署校验脚本、初始化工具和模板。默认替换全局规则；希望保留自己的规则并手动合并时使用 `--keep-claude`。其他 Hook 和无关配置保留。
+**只需全局安装一次。** 安装器会安装全局 CLAUDE.md、合并 settings.json，并部署校验脚本、初始化工具和模板。默认替换全局规则；希望保留自己的规则并手动合并时使用 `--keep-claude`。其他 Hook 和无关配置保留。
 
 重启 Claude Code，运行 `/hooks` 查看事件。随后在测试项目中提出开发需求，由 Leader 在 S0 自行检查并初始化项目。不要求用户重复安装；初始化不等于获得提交、推送授权。
 
@@ -100,7 +105,7 @@ flowchart TD
 python -m unittest discover -s tests -v
 ```
 
-当前为 **v1.8.0-beta.4 公开测试版**。已有 Linux 实际 Git 测试及模拟事件用例；GitHub Actions 提供 Linux、Windows、macOS 测试矩阵，运行结果以仓库实际 CI 为准。尚未完成真实 Claude Code 客户端端到端验证及其他插件兼容性验证。
+当前为 **v1.9.0-beta.1 公开测试版**。已有 Linux 实际 Git 测试及模拟事件用例；GitHub Actions 提供 Linux、Windows、macOS 测试矩阵，运行结果以仓库实际 CI 为准。尚未完成真实 Claude Code 客户端端到端验证及其他插件兼容性验证。
 
 提示词不等同于不可绕过的状态机；设计记录仅检查结构，旧版活动状态可兼容恢复，Worktree 和独立反方审查仍由规则约束，并非每次工具调用均受程序化拦截；本地 Hooks 不是安全沙箱，也不能证明交接文字或测试证据的真实性。标签、删除引用、镜像推送默认不支持。需要强制远程策略时应独立配置服务端检查。
 

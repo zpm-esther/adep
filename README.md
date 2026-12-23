@@ -4,17 +4,22 @@
 
 [简体中文](README.zh-CN.md) · [Installation guide (中文)](docs/installation.zh-CN.md) · [Workflow](docs/workflow.md) · [Design discipline](docs/decision.zh-CN.md) · [Architecture](docs/architecture.md)
 
-![Release](https://img.shields.io/badge/release-v1.8.0--beta.4-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green)
+![Release](https://img.shields.io/badge/release-v1.9.0--beta.1-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
 ADEP is a development protocol for AI coding agents. The current implementation integrates **Claude Code and Git** using a global instruction file, lifecycle hooks, a project-local task state, and a native Git pre-push hook. It is not an official Anthropic or OpenAI product.
 
 The project starts from a simple premise: writing code is not the same as delivering verified software. A Leader agent manages requirements, design, delegation, integration, review and delivery; implementation agents carry out bounded tasks when the environment supports them.
 
-## v1.8.0-beta.4
+## v1.9.0-beta.1
+
+Use `[ADEP:SESSION:LITE]` or `[ADEP:SESSION:OFF]` for the current session and worktree. Reset with `[ADEP:FULL]`. Use `[ADEP:ASK]` for questions or `[ADEP:REPORT]` for progress. The Leader claims the worktree with `state claim --session ID` and passes the same ID for subsequent writes. After reassignment include the current attempt string. Delivery checks cover staged and working changes.
+
+Global installation overwrites managed files and removes matching legacy installation backups on success. Review `python install.py backups --preview` first. Use `--keep-claude` for a custom global entry and merge the new protocol manually. Run `python install.py doctor PATH` against an initialized project.
+
+## 历史 v1.8.0-beta.4
 
 FULL remains the default. Prefix the task with `[ADEP:LITE]` for targeted verification or `[ADEP:OFF]` to skip ADEP development orchestration. Repeat the prefix or use `[ADEP:CONTINUE]` for a follow-up in the same session and worktree. An ordinary new prompt restores FULL. All modes preserve push checks, project constraints and authorization boundaries. See [mode details](docs/modes.zh-CN.md). The full workflow below describes FULL mode.
 
-After a successful global install, ADEP keeps the two newest installer backups per managed path, in addition to the live file. This also trims older backups. Run `python install.py backups --preview` to list existing excess backups. A newly created backup can displace one more copy. Move archival copies elsewhere before upgrading.
 
 ## v1.8.0-beta.3
 

@@ -151,7 +151,8 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.hook('Stop').returncode,0)
         self.set_state(stage='S2')
         self.assertIn('additionalContext',self.hook('PostToolUse',tool_name='Edit',tool_input={'file_path':str(self.repo/'app.py')}).stdout)
-        self.set_state(status='completed',stage='S9',validation='真实测试记录',review='审查通过',handoff='交接已同步')
+        from hooks.adep import source_snapshot
+        self.set_state(status='completed',stage='S9',snapshot=source_snapshot(self.repo),validation='真实测试记录',review='审查通过',handoff='交接已同步')
         self.assertEqual(self.hook('Stop').returncode,0)
 
     def test_global_installer_bootstrap(self):
@@ -200,12 +201,12 @@ class GateTests(unittest.TestCase):
         self.assertEqual(p.returncode,0,p.stderr)
 
     def test_global_rules_backup(self):
-        """安装协议时保留原全局规则备份，重复安装不丢失备份。"""
+        """直接安装最新协议，不产生历史安装副本。"""
         config=Path(self.env['CLAUDE_CONFIG_DIR']); rules=config/'CLAUDE.md'
         rules.write_text('original rules',encoding='utf-8')
         self.ok(sys.executable,str(BASE/'install.py'),'global')
-        self.assertIn('ADEP v1.8',rules.read_text(encoding='utf-8'))
-        self.assertTrue(any(p.read_text(encoding='utf-8')=='original rules' for p in config.glob('CLAUDE.md.adep-backup-*')))
+        self.assertIn('ADEP v1.9',rules.read_text(encoding='utf-8'))
+        self.assertFalse(list(config.glob('CLAUDE.md.adep-backup-*')))
 
     def test_install_merge_idempotent(self):
         """重复安装不产生重复 Hook，也不删除无关配置。"""

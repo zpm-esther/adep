@@ -51,8 +51,12 @@ class ModeTests(unittest.TestCase):
         for text in ('如果用户说本次不用 ADEP 开发规范可以吗？','本次不用 ADEP 开发规范吗？',
                      '“[ADEP:OFF]”','[ADEP:OFFLINE]','解释一下 [ADEP:LITE]','```\n[ADEP:OFF]\n```'):
             with self.subTest(text=text):
-                self.submit(text)
-                self.event('Stop',code=2)
+                self.assertNotIn('ADEP LITE',self.submit(text))
+                if text.startswith('解释一下'):
+                    self.event('Stop')
+                    self.event('TaskCompleted',task_id='unregistered',code=2)
+                else:
+                    self.event('Stop',code=2)
 
     def test_session_isolation_restart_and_compact(self):
         self.set_state()

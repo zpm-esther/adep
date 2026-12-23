@@ -37,7 +37,7 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(entry,rules.read_text(encoding='utf-8'))
         self.install_ok('global',script=target/'install.py')
         self.assertEqual(rules.read_bytes(),full)
-        self.assertTrue(any(file.read_text(encoding='utf-8')==entry for file in self.config.glob('CLAUDE.md.adep-backup-*')))
+        self.assertFalse(list(self.config.glob('CLAUDE.md.adep-backup-*')))
 
     def test_unrelated_hook_mentioning_adep_is_not_deleted(self):
         settings = self.config/'settings.json'

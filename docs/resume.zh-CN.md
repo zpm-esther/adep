@@ -57,3 +57,23 @@ git diff -- .adep/HANDOFF.md
 ## Windows 换行
 
 `stamp` 和 `state sync` 按 UTF-8 字节写入，已有 BOM 及 LF、CRLF 格式保留。快照绑定会修正旧文本模式造成的重复回车。受管区按规范化换行核对摘要，避免 Git 替换换行后将其误判为人工修改。已有正文须通过交接校验。混合换行文件以已有正文为准，新增内容在存在 CRLF 时采用 CRLF。
+
+## v1.9.0-beta.1 接管与排障
+
+先用 `python install.py doctor 项目目录` 查看全局及项目 settings 中每类 ADEP 命令数量，核对角色、原生 Hook、状态与检查点。该命令不执行配置中的外部命令。插件、托管策略或其他来源的 Stop 仍需在客户端用 `/hooks` 核对。
+
+以下为已初始化项目的 Bash 示例。将 ID 换成 SessionStart 提供的当前会话标识。不要把会话 ID、临时文件和配置目录写入共享交接。
+
+```bash
+ADEP="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/adep/adep.py"
+python "$ADEP" state brief
+python "$ADEP" state show
+git status --short
+python "$ADEP" state claim --session ID
+```
+
+已有其他 Leader 时先查证旧进程已停写，禁止仅依超时强行接管。确认后运行 `python "$ADEP" state claim --session NEW --takeover --previous HASH --reason "已核实原进程退出，工作树差异已复查"`。HASH 是当前 leader 字段的完整值。此后每条写命令都带新 ID。认领约束 ADEP 的状态写入，不能锁住编辑器或其他直接修改源码的进程。缺少客户端标识时，未认领的旧任务仍支持原有 CLI。
+
+重派时用当前 attempt 更新 owner、agent_id、scope 和 active，重新读取 state show 取得新编号。例如当前编号为 "2" 时，单独验收用 `state task t --session ID --json '{"attempt":"2","status":"accepted"}'`。先核实对方在相同编号下提交的 ready_for_review 及其证据。编号用于拒绝过期回报，不提供身份认证。
+
+state show 中 metrics 统计各阶段墙钟秒数、claim、task 写入与 reopen 次数，包含等待时间。超过两小时未登记进度会提示复核。恢复和回退的证据处理从严，返工会重开全部已验收及待验收子任务。验收摘要涵盖 Git 索引及未忽略的工作树源码，排除 .adep/。Git 忽略项、外部服务、运行环境变化须另行核实。旧版已完成任务缺少摘要，不允许直接充当新版 S9 验收。独立新任务按原规则核对后 reset，同一任务返工用 reopen。

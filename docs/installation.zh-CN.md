@@ -1,10 +1,14 @@
-# ADEP v1.9.0-beta.2 — 安装与使用
+# ADEP v1.9.0-beta.3 — 安装与使用
 
 本包面向 Claude Code + Git。保留上一版 Leader 强制委派与 S0–S9 工作流，并修正所有 Push 前无例外交接的要求。使用 Python 3.10+ 标准库与 Git，无 pip 依赖。Windows 需要 Git for Windows / Git Bash；Linux、macOS 使用 shell。推荐 Claude Code ≥ 2.1.295（`onFailure: block` 支持版本）。实际安装前执行 `claude --version`、`git --version`、`python --version`。本包没有在真实 Claude Code 或 Windows 客户端运行，测试仅覆盖 Python/Git 及模拟事件。
 
 ### beta.4 模式入口
 
 使用新版目录的安装器升级。默认安装完整规则，使用短入口时继续加 `--compact`。使用 `--keep-claude` 时还需合并新版开头的模式规则和 §5.1。重启，确认 `/hooks` 中出现 UserPromptSubmit，另有原有八类事件。按[开发模式说明](modes.zh-CN.md)做一次隔离测试。下文的常规初始化、阶段和状态登记针对 FULL。推送交接门禁适用所有模式。
+
+## v1.9.0-beta.3 跨语言复杂度审查
+
+函数、类型、文件、参数、嵌套及两类复杂度仅供参考。新增可选的度量解释命令，不增加运行时拦截。参见[审查指南](quality.zh-CN.md)。
 
 ## v1.9.0-beta.2 分层知识与归档
 

@@ -324,7 +324,8 @@ def global_install(keep_claude: bool = False, compact: bool = False) -> None:
     destinations = role_destinations(role_bundle())
     # 部署完整工具，解压目录删除后仍可初始化新项目。
     source_script = BASE / 'hooks' / 'adep.py' if (BASE / 'hooks' / 'adep.py').is_file() else BASE / 'adep.py'
-    assets = [(source_script.with_name('adep_memory.py'), target / 'adep_memory.py'),
+    assets = [(source_script.with_name('adep_quality.py'), target / 'adep_quality.py'),
+              (source_script.with_name('adep_memory.py'), target / 'adep_memory.py'),
               (source_script.with_name('adep_delivery.py'), target / 'adep_delivery.py'),
               (source_script, target / 'adep.py'),
               (BASE / 'install.py', target / 'install.py'),

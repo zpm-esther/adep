@@ -30,6 +30,7 @@ def verify(base):
     lines=iter(content(root/'CLAUDE.md').decode().splitlines())
     for line in content(base/'CLAUDE.md').decode().splitlines():
         line=line.replace('# ADEP v1.8 —','# ADEP v1.9.0-beta.2 —').replace('# ADEP v1.9.0-beta.1 —','# ADEP v1.9.0-beta.2 —').replace('下一条普通输入默认恢复 FULL','下一条普通输入恢复会话默认模式（通常 FULL）')
+        line=line.replace('# ADEP v1.9.0-beta.2 —','# ADEP v1.9.0-beta.3 —')
         if not any(v==line for v in lines):
             raise ValueError('Missing rule '+line[:80])
     print(len(paths),'original paths, 54 roles, original test names and rule order OK')

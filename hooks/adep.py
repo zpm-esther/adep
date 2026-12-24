@@ -1257,6 +1257,13 @@ def main() -> int:
     payload = {}
     try:
         mode = sys.argv[1] if len(sys.argv) > 1 else 'claude'
+        if mode == 'quality':
+            if __package__:
+                from .adep_quality import cli
+            else:
+                from adep_quality import cli
+            cli(sys.argv[2:])
+            return 0
         if mode == 'git-pre-push':
             push_refs(root_at(Path.cwd()), sys.stdin.read())
         elif mode in ('stamp','check'):

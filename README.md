@@ -4,11 +4,15 @@
 
 [简体中文](README.zh-CN.md) · [Installation guide (中文)](docs/installation.zh-CN.md) · [Workflow](docs/workflow.md) · [Design discipline](docs/decision.zh-CN.md) · [Architecture](docs/architecture.md)
 
-![Release](https://img.shields.io/badge/release-v1.9.0--beta.1-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green)
+![Release](https://img.shields.io/badge/release-v1.9.0--beta.2-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
 ADEP is a development protocol for AI coding agents. The current implementation integrates **Claude Code and Git** using a global instruction file, lifecycle hooks, a project-local task state, and a native Git pre-push hook. It is not an official Anthropic or OpenAI product.
 
 The project starts from a simple premise: writing code is not the same as delivering verified software. A Leader agent manages requirements, design, delegation, integration, review and delivery; implementation agents carry out bounded tasks when the environment supports them.
+
+## v1.9.0-beta.2
+
+Bounded startup, paginated tasks, module-aware search, verified history and canonical checkpoint paths. See [memory guide](docs/memory.zh-CN.md).
 
 ## v1.9.0-beta.1
 

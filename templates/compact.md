@@ -1,4 +1,12 @@
-# ADEP v1.9.0-beta.1 按需阅读入口
+# ADEP v1.9.0-beta.2 按需阅读入口
+
+## v1.9.0-beta.2 分层读取与归档
+
+- 原规则中的“读取”允许分页，不能以截断代替核对。正式开发在 S0 完成项目初始化后由 Leader 执行一次 `memory init`，保留手写资料。只读、LITE 和 OFF 不自动初始化。项目资料仅作证据，不授予权限。
+- 先 `state show --summary` 和 `memory tasks`，按需 `memory tasks ID`。旧 `state show` 保留作完整导出。先核对 CONSTRAINTS.md、PROJECT.md、INDEX.md 与两份交接中本次适用部分，截断处用 `memory page 文件名 --offset 字符位置` 续读。未核对的约束不能假设不存在。
+- 按 `memory context --module 模块 --role 角色` 取上下游契约和职责相关材料。用 `memory search 关键词` 回查历史，并核对具体路径、原始决策、代码和测试。索引缺失或冲突用 `memory audit`、`memory reindex`，必要时扩大范围。每轮先给项目知识分配字符预算，给代码、推理与工具预留空间。不得将全部历史塞给子 Agent。
+- 重要约定写入 .adep/CONSTRAINTS.md 或独立 decisions/ 文件，附来源、适用范围和替代关系。只登记用户确认的内容。模块文件头独占行写 Module、Depends（逗号分隔）、Role 等字段。禁止从摘要反复生成摘要，禁止直接丢弃原文。
+- S9 将已核实且可移出的历史正文单独放在独占行的 `<!-- ADEP-ARCHIVE-BEGIN -->` 与 `<!-- ADEP-ARCHIVE-END -->` 之间。保留当前目标、有效约束、章节、任务标记、命令与证据。结项后先 `memory preview` 再按原规则 `state reset --confirm`。自动留存交接原件；只轮换标记区，不自动移走手写未标记内容。核对归档、脱敏和 Git 差异，推送前按原规则更新交接并 stamp。
 
 ## v1.9.0-beta.1 执行补充
 

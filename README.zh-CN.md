@@ -4,9 +4,13 @@
 
 [English](README.md) · [详细安装与使用](docs/installation.zh-CN.md) · [开发流程](docs/workflow.md) · [架构说明](docs/architecture.md)
 
-![版本](https://img.shields.io/badge/release-v1.9.0--beta.1-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![许可证](https://img.shields.io/badge/license-MIT-green)
+![版本](https://img.shields.io/badge/release-v1.9.0--beta.2-orange) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![许可证](https://img.shields.io/badge/license-MIT-green)
 
 ADEP（Agentic Development Execution Protocol）是一套面向 AI 编程智能体的研发执行协议。当前落地平台为 Claude Code + Git，通过全局提示词、生命周期 Hooks、项目状态与 Git 原生门禁，将需求、设计、实现、验证、审查和交接连接起来。
+
+## v1.9.0-beta.2 分层知识与归档
+
+首次 FULL 开发在已初始化项目执行 `memory init`。使用 `state show --summary`、`memory tasks` 和 `memory context --module parser --role backend` 分页接手。结项后 reset 自动保留交接原文和本地状态，仅轮换明确标记区。检查点读写统一规范化工作树路径。详见[知识与归档手册](docs/memory.zh-CN.md)。
 
 ## v1.9.0-beta.1 升级
 
@@ -105,7 +109,7 @@ flowchart TD
 python -m unittest discover -s tests -v
 ```
 
-当前为 **v1.9.0-beta.1 公开测试版**。已有 Linux 实际 Git 测试及模拟事件用例；GitHub Actions 提供 Linux、Windows、macOS 测试矩阵，运行结果以仓库实际 CI 为准。尚未完成真实 Claude Code 客户端端到端验证及其他插件兼容性验证。
+当前为 **v1.9.0-beta.2 公开测试版**。已有 Linux 实际 Git 测试及模拟事件用例；GitHub Actions 提供 Linux、Windows、macOS 测试矩阵，运行结果以仓库实际 CI 为准。尚未完成真实 Claude Code 客户端端到端验证及其他插件兼容性验证。
 
 提示词不等同于不可绕过的状态机；设计记录仅检查结构，旧版活动状态可兼容恢复，Worktree 和独立反方审查仍由规则约束，并非每次工具调用均受程序化拦截；本地 Hooks 不是安全沙箱，也不能证明交接文字或测试证据的真实性。标签、删除引用、镜像推送默认不支持。需要强制远程策略时应独立配置服务端检查。
 

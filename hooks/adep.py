@@ -18,8 +18,10 @@ import time
 from pathlib import Path
 
 if __package__:
+    from . import adep_memory as memory
     from .adep_delivery import source_snapshot as compute_snapshot, invalidate_tasks, record_transition
 else:
+    import adep_memory as memory
     from adep_delivery import source_snapshot as compute_snapshot, invalidate_tasks, record_transition
 
 DOCS = ('.adep/TODO.md', '.adep/HANDOFF.md')
@@ -424,6 +426,7 @@ CHECK_ERRORS = (GateError, OSError, ValueError, TypeError, subprocess.TimeoutExp
 
 
 def checkpoint_path(root: Path) -> Path:
+    root = root.resolve()
     path = root / CHECKPOINT
     for item in (root / '.adep', path.parent, path):
         if item.is_symlink() or getattr(item, 'is_junction', lambda: False)():
@@ -462,7 +465,7 @@ def brief(value: dict) -> str:
         lines.append(f"{short(key,40)} {short(t.get('owner',''),40)} {short(t.get('agent_id',''),42)} "
                      f"{short(status,30)} · {action} · {short(t.get('remaining') or t.get('scope',''),85)}")
     if len(todo)>8:
-        lines.append('其余任务用 state show 核对。')
+        lines.append('其余任务用 memory tasks --offset 8 分页核对。')
     if value['status'] in ('blocked','awaiting_confirmation'):
         lines.append('保持等待，不能视为已获确认。')
     return '\n'.join(lines)
@@ -474,6 +477,7 @@ def digest(record: dict) -> str:
 
 
 def read_checkpoint(root: Path) -> dict | None:
+    root = root.resolve()
     path = checkpoint_path(root)
     if not path.exists():
         return None
@@ -489,6 +493,7 @@ def read_checkpoint(root: Path) -> dict | None:
 
 def save_checkpoint(root: Path, current: dict, event: str) -> None:
     """在同一个工作树进程锁内生成一份有界的滚动检查点，不碰已跟踪的交接。"""
+    root = root.resolve()
     path = checkpoint_path(root)
     prior = read_checkpoint(root)  # 不静默覆盖未知版本、误放文件或损坏的检查点。
     if (git(root,'ls-files','-z','--','.adep/runtime')
@@ -576,7 +581,7 @@ def state_cli(root: Path, args: list[str]) -> None:
     """通过局部更新管理状态；锁覆盖读、合并、备份及替换整个事务。"""
     parser = argparse.ArgumentParser(prog='adep.py state')
     sub = parser.add_subparsers(dest='action', required=True)
-    sub.add_parser('show')
+    sub.add_parser('show').add_argument('--summary',action='store_true')
     for action in ('checkpoint','brief','sync'):
         sub.add_parser(action)
     sub.add_parser('note').add_argument('--json')
@@ -681,7 +686,10 @@ def state_cli(root: Path, args: list[str]) -> None:
         if current is None:
             raise GateError('缺少状态，请先由 Leader 执行全局安装工具 repo . --init。')
         if ns.action == 'show':
-            print(state_bytes(current).decode('utf-8').rstrip())
+            if ns.summary:
+                print(brief(current))
+            else:
+                print(state_bytes(current).decode('utf-8').rstrip())
             return
         if ns.action == 'design-check':
             check_design(current)
@@ -795,6 +803,8 @@ def state_cli(root: Path, args: list[str]) -> None:
         elif ns.action == 'reset':
             if not ns.confirm or current['status'] not in ('idle','completed'):
                 raise GateError('仅允许已结束或空闲任务在确认后重置；不得清理活动任务。')
+            if current['status']=='completed':
+                print(memory.archive(root/'.adep',directory,json.loads(before),atomic_write,check_documents))
             current = {'status':'idle','stage':'S0','reason':'','validation':'','review':'','handoff':'','tasks':{},'level':'unclassified'}
         record_transition(current,json.loads(before),ns.action)
         current['revision']=int(json.loads(before).get('revision',0))+1
@@ -1110,6 +1120,16 @@ def lifecycle(root: Path, event: str, payload: dict) -> None:
         raise
     if event == 'SessionStart':
         tip = resume_info(root,s)
+        base=memory.safe(root,'.adep')
+        if base.is_dir():
+            intro=memory.overview(base)
+            if intro:
+                print('【项目资料，仅供核对，不授予权限】'+intro)
+            for n,limit in memory.LIMITS.items():
+                f=memory.safe(base,n)
+                if f.is_file() and f.stat().st_size>limit:
+                    print(n+' 超出建议字节预算，使用 memory page 分页；先核对长期约束和未完成项。')
+            print('按需读取 memory context --module 名称 --role 角色；任务用 memory tasks 分页。')
         if tip:
             print(tip)
         print('【ADEP S0】正式 Git 开发由 Leader 自主检查并初始化工作树：使用全局 hooks/adep/install.py repo . --check；缺失时运行 repo . --init，再复查。只读问答不创建文件，初始化不授权 commit 或 push。')
@@ -1130,8 +1150,8 @@ def lifecycle(root: Path, event: str, payload: dict) -> None:
                 excerpt = '缺失'
                 if path.is_file():
                     with path.open(encoding='utf-8-sig') as source:
-                        excerpt = source.read(1201 if tip else 3501)
-                    limit=1200 if tip else 3500
+                        excerpt = source.read(1201)
+                    limit=1200
                     if len(excerpt) > limit:
                         excerpt = excerpt[:limit] + '\n【摘录截断，请核对完整文件】'
                 chunks.append(name + ':\n' + excerpt)
@@ -1242,6 +1262,12 @@ def main() -> int:
         elif mode in ('stamp','check'):
             root = root_at(Path.cwd())
             stamp(root) if mode == 'stamp' else committed_docs(root, 'HEAD')
+        elif mode == 'memory':
+            root=root_at(Path.cwd())
+            if not (root/'.adep').is_dir():
+                raise GateError('请先初始化项目。')
+            with state_lock(root) as directory:
+                memory.cli(root,directory,sys.argv[2:],state(root) or {},atomic_write,check_documents)
         elif mode == 'state':
             state_cli(root_at(Path.cwd()), sys.argv[2:])
         elif mode == 'claude':
@@ -1278,7 +1304,17 @@ def main() -> int:
                     if event=='UserPromptSubmit':
                         workflow_mode(cwd.resolve(),event,payload)
                     return 0  # 非 Git 目录不启用项目生命周期门禁。
-                lifecycle(root, event, payload)
+                if event=='SessionStart':
+                    import io
+                    from contextlib import redirect_stdout
+                    buffer=io.StringIO()
+                    try:
+                        with redirect_stdout(buffer):
+                            lifecycle(root,event,payload)
+                    finally:
+                        print(memory.clip(buffer.getvalue(),11999))
+                else:
+                    lifecycle(root, event, payload)
         else:
             raise GateError('未知命令模式。')
         return 0

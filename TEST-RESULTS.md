@@ -1,28 +1,11 @@
-# ADEP v1.9.0-beta.1 验证记录
+# ADEP v1.9.0-beta.2 验证记录
 
-2026-12-23 在 Linux、Python 3.12.16、Git 2.56.1 上使用独立临时配置、工作树和本地裸远程仓库。没有读写生产项目或用户的 Claude Code 配置。
+2026-12-24，Linux，Python 3.12.16，Git 2.56.1。独立临时配置、模拟 Claude 事件、真实本地 Git 仓库。
 
-## 可复验结果
-
-| 项目 | 结果 |
-| --- | --- |
-| 默认配置 | 125 个独立测试，按用例分为 5 组运行，全部通过 |
-| Git core.autocrlf=true | 124 个回归测试通过，追加文件变目录测试单独通过 |
-| 上版对照 | 源码按原仓库 HANDOFF 中的 Git 树摘要复核。105 个基线路径仍在，54 个角色和 settings.json 内容相同。全局协议原有行中只改版本标题与默认模式说明，增加执行补充 |
-| 测试变更 | 延续 101 项，新增 24 项。更新安装备份预期、已结项快照测试数据与只读咨询的 Stop 预期。保留 Windows resolve 路径断言、换行、BOM、交接冲突及真实本地推送测试 |
-| 在途任务 | 旧版初始化含中文和空格的目录并进入 L1/S6。升级到 Compact 后对比交接、主状态、检查点、原生 Hook 的字节，保留用户模型和权限。新版认领推进到 S7，切回完整模式并执行 doctor |
-| 安装失败 | 预检失败时保留历史备份。注入写入异常后恢复原文件并撤销新增文件。该机制只对可捕获的失败有效 |
-
-## 在解压目录复验
-
-```bash
-python -m compileall -q install.py hooks tests
-python -m unittest discover -s tests -v
-python tests/check_upgrade.py /path/to/clean-beta4
-```
-
-最后一条使用干净的 beta.4 源码目录，比较路径、角色、事件配置、测试方法及协议顺序。tests/compare_release.py 是早期 beta.1 原始 ZIP 的严格比较工具，包含旧测试字节不变等历史假设，本次不以其作为验收标准。
-
-## 未覆盖的环境
-
-原生 Windows、macOS、真实 Claude Code、插件注入的额外 Hook 以及远程 GitHub Actions 尚未验证。使用客户端时需在 /hooks 核实重复命令来源。识别普通问答采用有限的前缀规则，歧义请求宜明确使用 [ADEP:ASK] 或 [ADEP:REPORT]。验收摘要只核查文件版本，无法证明测试结论真实，Leader 仍须核实证据。
+- 基线 ADEP-v1.9.0-beta.1.zip，SHA256 为 1f9906d0e1710f9b3f7f5cfc8bbdf793cd6a395d877597fabf3f03ad9db09325。
+- 默认环境和 GIT_CONFIG_COUNT=1、GIT_CONFIG_KEY_0=core.autocrlf、GIT_CONFIG_VALUE_0=true 两组，均为 145/145 通过，各按测试 ID 分为五个独立进程。原 125 个测试全部保留，新增 20 个。测试入口为 python -m unittest discover -s tests -v。
+- test_report_saves_without_completing 显式传入 self.repo.resolve()。保存及读取入口也统一 resolve，保留 SHA256 与工作树校验。新增 .. 别名、真实目录符号链接、另一工作树复制检查点拒绝。原生 Windows 的 8.3 和 macOS /private 映射仍待 CI 复验。
+- 以 beta.1 进行到 S6 的任务，经过中文及空格目录、Compact 升级、认领推进 S7、切换完整模式。核对原有主状态、检查点、交接、Git Hook、权限、用户模型、doctor 和零安装备份策略。
+- 规模脚本 tests/benchmark_memory.py 在 500 模块、100 个历史分片共 10,000 任务及 100,000 条事件、两份各 1,000,000 字符的入口下测得，首次与建库后 SessionStart 均为 3,268 字符。本次样本分别用时 0.095 和 0.138 秒。重建 0.314 秒，末尾关键词检索 0.272 秒。单次观察不代表稳定性能保证。另有 10,000 个活动任务的分页测试。
+- 兼容性脚本 tests/check_upgrade.py 可对照干净 beta.1 源码目录，检查路径、角色、测试名和全局规则顺序。原 111 条路径仍在，54 个角色及 settings.json 不变。早期 compare_release.py 保留作为历史比较工具。
+- 相对旧版增加项目知识层、操作手册和回归脚本。自动归档复制原文，只有显式标记区及受管历史入口会被轮换，项目长期约束由 Leader 核实登记。字数上限针对特定输出，旧的完整导出不受限。未执行真实 Claude Code、GitHub Actions、原生 Windows/macOS 验收。

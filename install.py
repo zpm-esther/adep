@@ -15,9 +15,9 @@ import sys
 BASE = Path(__file__).resolve().parent
 # 安装目录与解压目录的模块布局不同。
 if (BASE / "adep.py").is_file():
-    from adep import git, root_at, state, GateError, atomic_write, TODO_SECTIONS, HANDOFF_SECTIONS, check_local_paths, DOCS, document_sections, read_checkpoint
+    from adep import git, root_at, state, GateError, atomic_write, TODO_SECTIONS, HANDOFF_SECTIONS, check_local_paths, DOCS, document_sections, read_checkpoint, linked
 else:
-    from hooks.adep import git, root_at, state, GateError, atomic_write, TODO_SECTIONS, HANDOFF_SECTIONS, check_local_paths, DOCS, document_sections, read_checkpoint
+    from hooks.adep import git, root_at, state, GateError, atomic_write, TODO_SECTIONS, HANDOFF_SECTIONS, check_local_paths, DOCS, document_sections, read_checkpoint, linked
 CONFIG = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude').expanduser().resolve()
 
 
@@ -219,7 +219,7 @@ def role_destinations(bundle: dict[str, bytes]) -> list[tuple[Path, bytes]]:
     active = CONFIG / 'agents'
     destinations = []
     for directory in (target, active):
-        if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        if linked(directory) or (directory.exists() and not directory.is_dir()):
             raise GateError(f'角色目录不是普通目录，未修改：{directory}')
         if directory == active and directory.is_dir():
             # 同名角色可以位于不同文件名下，先检查常见单行 YAML name 字段。
@@ -237,7 +237,7 @@ def role_destinations(bundle: dict[str, bytes]) -> list[tuple[Path, bytes]]:
                     raise GateError(f'检测到其他文件声明同名角色，未修改：{existing}')
         for name, data in bundle.items():
             path = directory / (name + '.md')
-            if path.is_symlink() or (path.exists() and not path.is_file()):
+            if linked(path) or (path.exists() and not path.is_file()):
                 raise GateError(f'角色路径不是普通文件，未修改：{path}')
             if path.is_file() and path.read_bytes() != data:
                 if ROLE_MARKER not in path.read_text(encoding='utf-8-sig', errors='replace'):
@@ -293,10 +293,10 @@ def global_install(keep_claude: bool = False, compact: bool = False) -> None:
     target = CONFIG / 'hooks' / 'adep'
     rules = CONFIG / 'CLAUDE.md'
     for folder in (target.parent, target, target / 'templates'):
-        if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+        if linked(folder) or (folder.exists() and not folder.is_dir()):
             raise GateError(f'安装目录不是普通目录，未修改：{folder}')
     for path in ([settings] if keep_claude else [settings, rules]):
-        if path.is_symlink() or (path.exists() and not path.is_file()):
+        if linked(path) or (path.exists() and not path.is_file()):
             raise GateError(f'全局目标不是普通文件，未修改：{path}')
     current = json.loads(settings.read_text(encoding='utf-8-sig')) if settings.exists() else {}
     if not isinstance(current, dict) or not isinstance(current.get('hooks', {}), dict):
@@ -324,7 +324,9 @@ def global_install(keep_claude: bool = False, compact: bool = False) -> None:
     destinations = role_destinations(role_bundle())
     # 部署完整工具，解压目录删除后仍可初始化新项目。
     source_script = BASE / 'hooks' / 'adep.py' if (BASE / 'hooks' / 'adep.py').is_file() else BASE / 'adep.py'
-    assets = [(source_script.with_name('adep_quality.py'), target / 'adep_quality.py'),
+    assets = [(source_script.with_name('adep_context.py'), target / 'adep_context.py'),
+              (source_script.with_name('adep_search.py'), target / 'adep_search.py'),
+              (source_script.with_name('adep_quality.py'), target / 'adep_quality.py'),
               (source_script.with_name('adep_memory.py'), target / 'adep_memory.py'),
               (source_script.with_name('adep_delivery.py'), target / 'adep_delivery.py'),
               (source_script, target / 'adep.py'),
@@ -380,6 +382,13 @@ def check_repo_paths(root: Path) -> None:
         raise GateError(f'交接文件被忽略：{ignored}。禁止忽略整个 .adep。')
 
 
+def check_layout(root: Path) -> None:
+    for name in ('.adep','.adep/docs','.adep/runtime','.adep/tmp'):
+        path=root/name
+        if linked(path) or path.exists() and not path.is_dir():
+            raise GateError(f'{name} 须为普通目录，不允许链接或重解析点。')
+
+
 def repo_check(directory: Path) -> None:
     """只读检查初始化结构，不将模板或存在的文件冒充交接验收。"""
     import subprocess
@@ -393,8 +402,7 @@ def repo_check(directory: Path) -> None:
     content = hook.read_text(encoding='utf-8')
     if 'ADEP_NATIVE_HOOK' not in content or 'git-pre-push' not in content:
         raise GateError('原生 Hook 未接入 ADEP；不得覆盖第三方 Hook。')
-    if (root / '.adep').is_symlink():
-        raise GateError('治理目录不能使用符号链接。')
+    check_layout(root)
     for name in ('.adep/TODO.md','.adep/HANDOFF.md'):
         path = root / name
         if not path.is_file() or path.is_symlink():
@@ -492,9 +500,10 @@ def repo_install(directory: Path, init: bool) -> None:
         if not os.access(hook, os.X_OK):
             raise GateError('已有 pre-push 无执行权限，请检查后修复。')
     if init:
+        check_layout(root)
         for name in ('.adep/TODO.md','.adep/HANDOFF.md','.adep/TODO-FIN.md','.adep/state.json'):
             path = root / name
-            if path.is_symlink() or (path.exists() and not path.is_file()):
+            if linked(path) or (path.exists() and not path.is_file()):
                 raise GateError(f'{name} 不是普通文件，未覆盖。')
         check_repo_paths(root)
         if (root / '.adep').is_symlink() or ((root / '.adep').exists() and not (root / '.adep').is_dir()):
@@ -519,6 +528,7 @@ def repo_install(directory: Path, init: bool) -> None:
         print('保留已有 ADEP 原生门禁：', hook)
     if init:
         (root / '.adep').mkdir(exist_ok=True)
+        (root / '.adep/docs').mkdir(exist_ok=True)
         migrate_legacy(root, pairs)
         for name in ('.adep/TODO.md','.adep/HANDOFF.md'):
             target = root / name

@@ -74,7 +74,7 @@ class ResumeTests(unittest.TestCase):
         s=json.loads(self.main.read_bytes())
         self.assertEqual(s['status'],'blocked')
         self.assertEqual(s['tasks']['t']['status'],'ready_for_review')
-        self.assertTrue(list((self.repo/'.git/adep').glob('state.corrupt-*')))
+        self.assertTrue(list((self.repo/'.adep/runtime').glob('state.corrupt-*')))
 
     def test_missing_main_is_not_overwritten_by_init(self):
         self.start()

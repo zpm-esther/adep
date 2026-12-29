@@ -26,7 +26,7 @@ class TeamGovernanceTests(unittest.TestCase):
     def test_routing_and_interface_lifecycle(self):
         """界面交付须连接产品/交互/视觉、实现、独立审查和真实视觉验证。"""
         rules = (BASE / 'CLAUDE.md').read_text(encoding='utf-8')
-        guide = (BASE / 'docs/team.zh-CN.md').read_text(encoding='utf-8')
+        guide = (BASE / '.adep/docs/team.zh-CN.md').read_text(encoding='utf-8')
         for role in EXPECTED:
             self.assertIn(f'`adep-{role}`', guide)
         for role in ('ux-designer', 'ui-designer', 'design-system', 'ui-reviewer', 'visual-qa'):

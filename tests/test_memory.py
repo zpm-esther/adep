@@ -110,7 +110,7 @@ class KnowledgeTests(unittest.TestCase):
     def test_refresh_and_rebuild(self):
         p=self.put('modules/long.md','甲'*1799+'跨界关键字')
         self.assertIn('跨界关键字',self.memory('search','跨界关键字'))
-        cache=self.repo/'.git/adep/memory-v1.sqlite'
+        cache=self.repo/'.adep/runtime/memory-v2.sqlite'
         cache.write_bytes(b'broken database')
         self.assertIn('跨界关键字',self.memory('search','跨界关键字'))
         p.write_bytes(b'new-data')
@@ -136,7 +136,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertTrue(p.read_bytes().startswith(b'\xef\xbb\xbf'))
         self.assertIn('完成记录',self.memory('search','完成记录'))
         self.assertNotIn('never-share',self.memory('search','never-share'))
-        self.assertTrue(list((self.repo/'.git/adep/history').glob('*.json')))
+        self.assertTrue(list((self.repo/'.adep/runtime/history').glob('*.json')))
         self.assertEqual(adep.state(self.repo)['status'],'idle')
 
     def test_manual_history_preserved(self):
@@ -163,7 +163,7 @@ class KnowledgeTests(unittest.TestCase):
                 raise OSError('disk full')
             adep.atomic_write(path,data)
         with self.assertRaises(OSError):
-            mem.archive(self.folder,self.repo/'.git/adep',adep.state(self.repo),fail,adep.check_documents)
+            mem.archive(self.folder,self.repo/'.adep/runtime',adep.state(self.repo),fail,adep.check_documents)
         self.assertEqual(p.read_bytes(),old)
 
     def test_no_index_in_worktree(self):
@@ -185,7 +185,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn('3 份',self.memory('verify'))
         self.assertEqual((self.folder/'TODO-FIN.md').read_bytes().count(b'archive/'),1)
         self.assertIn('交接轮次0',self.memory('search','交接轮次0'))
-        self.assertEqual(len(list((self.repo/'.git/adep/history').glob('*.json'))),3)
+        self.assertEqual(len(list((self.repo/'.adep/runtime/history').glob('*.json'))),3)
 
     def test_archive_markers_in_example(self):
         self.set_state(status='completed',stage='S9')

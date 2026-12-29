@@ -284,7 +284,7 @@ class GateTests(unittest.TestCase):
         self.ok(sys.executable, str(SCRIPT), 'state','recover','--confirm')
         s = json.loads(path.read_text(encoding='utf-8'))
         self.assertEqual(s['status'], 'blocked'); self.assertEqual(s['stage'], 'S4')
-        self.assertTrue(list((self.repo/'.git/adep').glob('state.corrupt-*')))
+        self.assertTrue(list((self.repo/'.adep/runtime').glob('state.corrupt-*')))
 
     def test_repair_without_backup(self):
         """旧版没有备份时，必须显式按交接重建，原件保留并标记阻塞。"""
@@ -295,7 +295,7 @@ class GateTests(unittest.TestCase):
         self.ok(sys.executable, str(SCRIPT), 'state','repair','--confirm','--json',json.dumps(new))
         s = json.loads(path.read_text(encoding='utf-8'))
         self.assertEqual(s['status'],'blocked'); self.assertIn('1',s['tasks'])
-        self.assertTrue(list((self.repo/'.git/adep').glob('state.corrupt-*')))
+        self.assertTrue(list((self.repo/'.adep/runtime').glob('state.corrupt-*')))
 
     def test_config_event_hint(self):
         """每个 Hook 显式传入事件名，避免输入损坏时无法识别提醒型事件。"""

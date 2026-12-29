@@ -5,16 +5,17 @@ import json
 import os
 from pathlib import Path
 import re
-try:
-    import sqlite3
-except ImportError:
-    sqlite3=None
-import itertools
-from contextlib import closing
+import stat
+if __package__:
+    from . import adep_context as view, adep_search as search
+else:
+    import adep_context as view, adep_search as search
+
+clip,emit=view.clip,view.emit
 
 TOP = ('INDEX.md','PROJECT.md','CONSTRAINTS.md','TODO.md','HANDOFF.md','TODO-FIN.md')
-GROUPS = ('modules','flows','contracts','decisions','architecture','tasks','plans','reviews','evidence','archive')
-DEFAULTS = {'INDEX.md': '# 项目导航\n\n项目概览见 [PROJECT](PROJECT.md)，长期约束见 [CONSTRAINTS](CONSTRAINTS.md)。\n按模块查询 memory context --module 名称，历史用 memory search 关键词。\n',
+GROUPS = ('docs','modules','flows','contracts','decisions','architecture','tasks','plans','reviews','evidence','archive')
+DEFAULTS = {'INDEX.md': '# 项目导航\n\n项目概览见 [PROJECT](PROJECT.md)，长期约束见 [CONSTRAINTS](CONSTRAINTS.md)。项目文档存入 docs/。\n按模块查询 memory context --module 名称，历史用 memory search 关键词。\n',
             'PROJECT.md':'# 项目概览\n\n记录系统边界、核心流程及模块入口。由 Leader 核对实际源码后填写。\n',
             'CONSTRAINTS.md':'# 长期约束\n\n仅记录经核实的用户约定，附来源、范围和日期。 supersedes 用于标明替代关系。\n'}
 ROUTES={'backend':'contracts modules flows','frontend':'contracts modules reviews',
@@ -32,24 +33,22 @@ def sha(raw):
 
 def safe(base, name):
     p=base
+    if isinstance(name,str) and ('\\' in name or any(ord(x)<32 for x in name)):
+        raise ValueError('知识路径使用正斜杠，不能含控制字符。')
     parts=Path(name).parts
-    if not parts or Path(name).anchor or '..' in parts or any(':' in x for x in parts):
+    if not parts or Path(name).anchor or any(':' in x or x.endswith((' ','.')) for x in parts):
         raise ValueError('无效知识路径')
     for part in parts:
         p=p/part
-        if p.is_symlink() or (p.exists() and getattr(p.lstat(),'st_file_attributes',0)&0x400):
+        try:
+            info=p.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&0x400:
             raise ValueError('知识路径不能使用链接或重解析点：'+str(p))
+        if not stat.S_ISDIR(info.st_mode) and (not stat.S_ISREG(info.st_mode) or info.st_nlink>1):
+            raise ValueError('知识与私有文件必须是独立普通文件：'+str(p))
     return p
-
-
-def clip(text, limit):
-    marker='\n[已截断，按来源分页核对原文]'
-    return text if len(text)<=limit else text[:max(0,limit-len(marker))]+marker[:limit]
-
-
-def emit(text,limit):
-    tail=f'\n[字符预算 {limit}，含提示，不等同于 Token 数]'
-    print(clip(text,limit-len(tail)-1)+tail)
 
 
 def head(p,n):
@@ -67,6 +66,10 @@ def overview(base):
 
 
 def init(base):
+    for name in (*DEFAULTS,*GROUPS):
+        path=safe(base,name)
+        if path.exists() and not (path.is_file() if name in DEFAULTS else path.is_dir()):
+            raise ValueError('知识目录或文件类型冲突，未覆盖：'+name)
     for name,body in DEFAULTS.items():
         p=safe(base,name)
         if not p.exists():
@@ -114,7 +117,7 @@ def archive(base,private,current,write,validate,apply=True):
                     fence=match[1]
             if fence or re.search(r'(?m)^ *(?:```|~~~)',body):
                 raise ValueError('归档标记不能位于代码示例或跨越代码块。')
-        if not body.strip() or re.search(r'(?m)^\s*[-*] \[[ ~]\]|^## |ADEP-NOTES|代码快照 SHA256:',body):
+        if (not body.strip() or re.search(r'(?mi)^[ \t]*(?:>[ \t]*)*(?:[-*+]|[0-9]+[.)])[ \t]*\[[ \t~]\]|^[ \t]*#{1,6}[ \t]|ADEP-NOTES|代码快照 SHA256:',body)):
             raise ValueError('归档区含未完成任务、章节或受管字段，请手动核实。')
         if any(x.strip() for x in (left.split('\n')[-1],right.split('\n')[0])):
             raise ValueError('归档标记须独占一行。')
@@ -163,247 +166,136 @@ def archive(base,private,current,write,validate,apply=True):
                 else:
                     (base/n).unlink()
         raise
-    return '历史原文 .adep/'+folder+'；状态仅在 Git 本地元数据中。'
+    return '历史原文 .adep/'+folder+'；状态仅在本地 .adep/runtime/history/ 中。'
 
 
-def sources(base):
+def verify(base):
+    count=0
+    for shard in safe(base,'archive').glob('[a-f0-9][a-f0-9]'):
+        folder=safe(base,shard.relative_to(base))
+        if not folder.is_dir():
+            continue
+        for item in folder.iterdir():
+            if not re.fullmatch('[a-f0-9]{64}',item.name):
+                continue
+            path=item.relative_to(base)
+            manifest=safe(base,path/'manifest.json')
+            if not manifest.is_file():
+                raise ValueError('归档缺少清单，请保留原件核实：'+str(path))
+            items=json.loads(manifest.read_bytes())
+            if (not isinstance(items,dict) or set(items)-set(LIMITS)
+                    or sha(json.dumps(items,sort_keys=True).encode())!=item.name
+                    or shard.name!=item.name[:2]):
+                raise ValueError('归档清单异常：'+str(path))
+            for name,expected in items.items():
+                raw=safe(base,path/name).read_bytes()
+                if sha(raw)!=expected:
+                    raise ValueError('归档字节与清单不一致，请核对 Git 换行和原件：'+str(path/name))
+            count+=1
+    return count
+
+
+def sources(base,layers):
+    """Current context must not traverse, stat or index the archive."""
     for n in TOP:
+        if search.layer(n) not in layers:
+            continue
         p=safe(base,n)
         if p.is_file():
             yield n,p
+    def fail(error):
+        raise error
     for group in GROUPS:
+        if group=='docs':
+            if not {'module','history','evidence'}.intersection(layers):
+                continue
+        elif search.layer(group+'/') not in layers:
+            continue
         folder=safe(base,group)
         if not folder.is_dir():
             continue
-        for root,dirs,files in os.walk(folder,followlinks=False):
+        for root,dirs,files in os.walk(folder,followlinks=False,onerror=fail):
+            if Path(root)==base/'docs':
+                dirs[:]=[d for d in dirs if search.layer('docs/'+d+'/') in layers]
             for d in dirs:
                 safe(base,(Path(root)/d).relative_to(base))
             for f in files:
-                if f.lower().endswith(('.md','.txt')):
-                    n=(Path(root)/f).relative_to(base).as_posix()
-                    p=safe(base,n)
-                    if p.is_file():
-                        yield n,p
+                if not f.lower().endswith(('.md','.txt')):
+                    continue
+                n=(Path(root)/f).relative_to(base).as_posix()
+                if search.layer(n) not in layers:
+                    continue
+                p=safe(base,n)
+                if p.is_file():
+                    yield n,p
 
 
-def signature(p):
-    s=p.stat()
-    return f'{s.st_size}:{s.st_mtime_ns}:{s.st_ctime_ns}:{s.st_ino}'
+def original(base,name):
+    if name not in TOP and (name.split('/')[0] not in GROUPS or not name.lower().endswith(('.md','.txt'))):
+        raise ValueError('仅支持知识目录内的文本原文。')
+    path=safe(base,name)
+    if not path.is_file():
+        raise ValueError('原文不存在。')
+    return path
 
 
-def refresh(db,base,force):
-    with db:
-        if force:
-            db.executescript('DROP TABLE IF EXISTS docs; DROP TABLE IF EXISTS chunks;')
-        db.execute('CREATE TABLE IF NOT EXISTS docs(path TEXT PRIMARY KEY, sig TEXT, meta TEXT)')
-        db.execute('CREATE TABLE IF NOT EXISTS chunks(path TEXT, pos INTEGER, body TEXT, PRIMARY KEY(path,pos))')
-        old=dict(db.execute('SELECT path,sig FROM docs'))
-        for n,p in sources(base):
-            sig=signature(p)
-            if old.pop(n,None)==sig:
-                continue
-            meta={}
-            for k,v in re.findall(r'(?mi)^(Module|Depends|Role|Decision|Supersedes|Valid-Until|Source|Constraint):[ \t]*(.+)$',head(p,2048)):
-                meta[k.lower()]=v.strip()
-            db.execute('DELETE FROM chunks WHERE path=?',(n,))
-            with p.open(encoding='utf-8-sig',errors='replace') as f:
-                pos=0
-                while True:
-                    body=f.read(1800)
-                    if not body:
-                        break
-                    db.execute('INSERT INTO chunks VALUES(?,?,?)',(n,pos,body))
-                    pos+=len(body)
-            if signature(p)!=sig:
-                raise ValueError('索引期间原文变化，重试。')
-            db.execute('INSERT OR REPLACE INTO docs VALUES(?,?,?)',(n,sig,json.dumps(meta)))
-        for n in old:
-            for table in ('docs','chunks'):
-                db.execute('DELETE FROM '+table+' WHERE path=?',(n,))
-
-
-def query(db,args):
-    from datetime import date
-    import heapq
-    scope={args.module} if args.module else set()
-    docs={}
-    graph={}
-    keys={}
-    conflicts=[]
-    replaced=set()
-    for n,meta in db.execute('SELECT path,meta FROM docs ORDER BY path'):
-        m=json.loads(meta)
-        mod=m.get('module',Path(n).stem if n.startswith('modules/') else '')
-        docs[n]=(mod,m)
-        if n.startswith('archive/'):
-            continue
-        if mod:
-            graph.setdefault(mod,set()).update(x.strip() for x in m.get('depends','').split(',') if x.strip())
-        for kind in ('decision','constraint'):
-            if kind in m:
-                keys.setdefault((kind,m[kind]),[]).append(n)
-        if 'supersedes' in m:
-            replaced.update(v.strip() for v in m['supersedes'].split(','))
-        if 'valid-until' in m and m['valid-until']<date.today().isoformat():
-            conflicts.append('过期需复核 '+n)
-    for k,paths in keys.items():
-        if len(paths)>1:
-            conflicts.append('重复 ID 需核对 '+' '.join(paths))
-    if args.action=='audit' and not scope:
-        scope.update(graph)
-    if args.module and args.module not in graph:
-        conflicts.append('未登记模块 '+args.module)
-    todo=list(scope)
-    while todo:
-        mod=todo.pop()
-        for dep in graph.get(mod,()):
-            if dep not in scope:
-                scope.add(dep)
-                todo.append(dep)
-            if dep not in graph:
-                conflicts.append('缺少模块 '+dep)
-    if args.action=='audit':
-        conflicts=sorted(set(conflicts))
-        return ('共 '+str(len(conflicts))+' 项，--offset 按条分页。\n'+'\n'.join(conflicts[args.offset:args.offset+args.limit])) if conflicts else '未发现重复 ID、声明过期或缺失依赖。语义仍需核实。'
-    preferred=ROUTES.get(args.role.removeprefix('adep-'),'').split()
-    def matches():
-        previous=''
-        last=None
-        term=args.term.casefold()
-        if args.action=='context':
-            selected=[n for n,(mod,m) in docs.items() if not n.startswith('archive/') and n not in TOP[:3]
-                      and (not scope or mod in scope or n in TOP)]
-            rows=itertools.chain.from_iterable(db.execute('SELECT path,pos,body FROM chunks WHERE path=? ORDER BY pos',(p,)) for p in selected)
-        else:
-            rows=db.execute('SELECT path,pos,body FROM chunks ORDER BY path,pos')
-        for n,pos,body in rows:
-            mod,m=docs[n]
-            group=n.split('/')[0]
-            prefix=previous[-len(term)+1:] if last==n and len(term)>1 else ''
-            previous,last=body,n
-            if args.action=='context' and (group=='archive' or n in TOP[:3]):
-                continue
-            if scope and mod not in scope and n not in TOP:
-                continue
-            value=prefix+body
-            at=value.casefold().find(term)
-            if term and at<0 and term not in n.casefold():
-                continue
-            superseded=any(m.get(k) in replaced for k in ('decision','constraint'))
-            if superseded and args.action=='context':
-                continue
-            role=args.role.removeprefix('adep-')
-            rank=(group=='archive',superseded,pos>0,role not in m.get('role','').split(','),
-                  group not in preferred,mod!=args.module,pos,n)
-            start=max(0,at-90)
-            label='[已替代] ' if superseded else ''
-            yield rank,n,pos,label+f'{n} @{pos-len(prefix)+start}\n'+value[start:start+380]
-    rows=heapq.nsmallest(args.offset+args.limit+1,matches())[args.offset:]
-    out=[f'模块范围 {clip(", ".join(sorted(scope)),360) or "全部"}，风险提示 {len(conflicts)} 项。']
-    if conflicts:
-        out.append(clip('\n'.join(conflicts[:3]),350))
-    out.extend(row[-1] for row in rows[:args.limit])
-    if len(rows)>args.limit:
-        out.append('--offset '+str(args.offset+args.limit)+' 继续')
-    if not rows:
-        out.append('无匹配，核对原文、模块声明或扩大检索范围。')
-    return '\n'.join(out)
-
-
-def cli(root,private,argv,state,write,validate):
+def cli(root,argv,read_state,write,validate,runtime,index_lock):
     parser=argparse.ArgumentParser(prog='adep.py memory')
-    parser.add_argument('action',choices=['init','context','search','page','tasks','audit','reindex','preview','stats','verify'])
+    parser.add_argument('action',choices=['init','context','search','page','outline','tasks','audit','reindex','preview','stats','verify'])
     parser.add_argument('term',nargs='?',default='')
     parser.add_argument('--module',default='')
     parser.add_argument('--role',default='leader')
     parser.add_argument('--limit',type=int,default=8)
     parser.add_argument('--offset',type=int,default=0)
     parser.add_argument('--budget',type=int,default=6000)
+    parser.add_argument('--layer',choices=search.LAYERS,help='context 或 search 仅展示指定层，历史只允许显式 search')
+    parser.add_argument('--open',action='store_true',help='仅列未验收任务，顺序与摘要一致')
+    parser.add_argument('--revision',type=int,help='tasks 分页时核对状态版本')
+    parser.add_argument('--focus',action='store_true',help='context 跳过已核对的入口与交接')
+    parser.add_argument('--current',action='store_true',help='search 只查当前资料，跳过历史库')
     a=parser.parse_args(argv)
+    if a.layer and (a.action not in ('context','search') or a.focus or
+                    a.layer=='history' and (a.action!='search' or a.current)):
+        raise ValueError('指定单层使用 context/search --layer，历史仅用 search --layer history。')
+    if (a.open and (a.action!='tasks' or a.term) or a.revision is not None and a.action!='tasks'
+            or a.focus and a.action!='context' or a.current and a.action!='search'):
+        raise ValueError('请核对 --open、--revision、--focus 或 --current 对应的命令。')
     if not (256<=a.budget<=12500 and 1<=a.limit<=50 and 0<=a.offset and len(a.term)<=512):
         raise ValueError('预算 256–12500 字符，每页 1–50 条，偏移非负。')
-    if private.is_symlink() or getattr(private.lstat(),'st_file_attributes',0)&0x400:
-        raise ValueError('私有目录不能为链接。')
     base=safe(root,'.adep')
     if not base.is_dir():
         raise ValueError('先初始化项目。')
-    if a.action=='init':
-        init(base)
-        return emit('项目知识目录就绪，已有文档保持原样。',a.budget)
-    if a.action=='verify':
-        count=0
-        for manifest in safe(base,'archive').glob('*/*/manifest.json'):
-            name=manifest.relative_to(base)
-            if not re.fullmatch(r'archive/[a-f0-9]{2}/[a-f0-9]{64}/manifest.json',name.as_posix()):
-                continue
-            items=json.loads(safe(base,name).read_bytes())
-            if not isinstance(items,dict) or set(items)-set(LIMITS) or sha(json.dumps(items,sort_keys=True).encode())!=manifest.parent.name:
-                raise ValueError('归档清单异常：'+str(name))
-            for n,expected in items.items():
-                raw=safe(base,name.parent/n).read_bytes()
-                if sha(raw)!=expected:
-                    raise ValueError('归档字节与清单不一致，请核对 Git 换行和原件：'+str(name.parent/n))
-            count+=1
-        return emit(f'已核对 {count} 份现存归档清单。',a.budget)
-    if a.action=='preview':
-        return emit(archive(base,private,state,write,validate,False),a.budget)
-    if a.action=='tasks' and a.term:
-        item=state.get('tasks',{}).get(a.term)
-        if item is None:
-            raise ValueError('任务不存在。')
-        body=json.dumps(item,ensure_ascii=False,indent=2)
-        size=a.budget-100
-        end=a.offset+size
-        return emit(body[a.offset:end]+(f'\n下一页 --offset {end}' if len(body)>end else ''),a.budget)
+    if a.action in ('init','verify','preview'):
+        with index_lock(root,'memory.lock'):
+            if a.action=='init':
+                init(base)
+                return emit('项目知识目录就绪，已有文档保持原样。',a.budget)
+            if a.action=='verify':
+                return emit(f'已核对 {verify(base)} 份现存归档清单。',a.budget)
+            state=read_state(root)
+            if state is None:
+                raise ValueError('缺少主状态。')
+            return emit(archive(base,safe(base,'runtime'),state,write,validate,False),a.budget)
     if a.action=='tasks':
-        if a.offset>len(state.get('tasks',{})):
-            raise ValueError('超出当前任务总数。')
-        items=state.get('tasks',{})
-        lines=[f"阶段 {state.get('stage')}  共 {len(items)} 项  leader={state.get('leader','')}"]
-        for k in itertools.islice(items,a.offset,a.offset+a.limit):
-            lines.append(clip(k,100)+' '+clip(json.dumps(items[k],ensure_ascii=False),480))
-        lines.insert(1,f'从第 {a.offset} 项起，截断时用 --limit 1 或 tasks ID 查看。')
-        return emit('\n'.join(lines),a.budget)
+        return emit(view.task_view(read_state(root),a),a.budget)
+    if a.action=='outline':
+        return emit(view.outline(original(base,a.term),a),a.budget)
     if a.action=='page':
-        name=a.term
-        if name not in TOP and (name.split('/')[0] not in GROUPS or not name.endswith(('.md','.txt'))):
-            raise ValueError('仅支持知识目录内的文本原文。')
-        p=safe(base,name)
-        if not p.is_file():
-            raise ValueError('原文不存在。')
-        with p.open(encoding='utf-8-sig',errors='replace') as f:
-            left=a.offset
-            while left:
-                chunk=f.read(min(65536,left))
-                if not chunk:
-                    break
-                left-=len(chunk)
-            size=a.budget-100
-            data=f.read(size+1)
-            return emit(data[:size]+(f'\n下一页 --offset {a.offset+size}' if len(data)>size else ''),a.budget)
+        with original(base,a.term).open(encoding='utf-8-sig',errors='replace') as f:
+            return emit(view.page(f,a),a.budget)
     if a.action=='stats':
+        state=read_state(root) or {}
         return emit('\n'.join(f'{n} {safe(base,n).stat().st_size} bytes' for n in TOP if safe(base,n).is_file())+
                     f"\n当前任务 {len(state.get('tasks',{}))}，单次默认 6000 字符",a.budget)
     if a.offset>10000:
         raise ValueError('请按模块或关键词缩小检索范围。')
-    if sqlite3 is None:
-        raise ValueError('缺少 sqlite3，可用 memory page、tasks 和 Git 文本检索。')
-    cache=safe(private,'memory-v1.sqlite')
-    for i in range(2):
-        try:
-            with closing(sqlite3.connect(cache)) as db:
-                refresh(db,base,a.action=='reindex')
-                if a.action=='reindex':
-                    result='索引已更新，文档 '+str(db.execute('select count(*) from docs').fetchone()[0])
-                else:
-                    result=query(db,a)
-            break
-        except sqlite3.OperationalError as e:
-            raise ValueError('索引不可用，请使用 memory page 读取原文。') from e
-        except sqlite3.DatabaseError as e:
-            if i:
-                raise ValueError('重建索引失败。') from e
-            cache.unlink(missing_ok=True)
-    if a.action=='context':
-        result=clip(overview(base),a.budget//3)+'\n'+result
-    emit(result,a.budget)
+    # Readers of authoritative text need no SQLite and no writer lock.
+    with index_lock(root,'memory.lock'):
+        private=runtime(root)
+        cache=safe(private,'memory-v2.sqlite')
+        for name in ('-wal','-shm','-journal'):
+            safe(private,cache.name+name)
+        layers=search.selection(a)
+        source=lambda: sources(base,layers)
+        intro=clip(overview(base),a.budget//3) if a.action=='context' and not (a.focus or a.layer or a.offset) else ''
+        emit(search.run(cache,a,source,layers,TOP,ROUTES,intro),a.budget)

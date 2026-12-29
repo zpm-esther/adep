@@ -40,7 +40,7 @@ def verify(archive: Path) -> None:
                     roles += 1
                     if a.split(b'---',2)[1] != b.split(b'---',2)[1]:
                         raise SystemExit(f'角色权限头变更 {name}')
-        if (BASE/'docs/test-results-v1.8.0-beta.1.md').read_bytes()!=old.read('adep/TEST-RESULTS.md'):
+        if (BASE/'.adep/docs/test-results-v1.8.0-beta.1.md').read_bytes()!=old.read('adep/TEST-RESULTS.md'):
             raise SystemExit('缺少原测试记录副本')
         print(f'原包 {len(entries)} 个文件路径全部保留，{identical} 个逐字节一致。')
         print(f'全局协议和 {roles} 个角色的原文逐行按序保留。原测试、8 类原事件、模板及角色头保留。')
